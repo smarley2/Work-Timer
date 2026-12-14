@@ -10,7 +10,7 @@ public class GeofenceReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         GeofencingEvent event = GeofencingEvent.fromIntent(intent);
         if (event == null) return;
-        WorkTimerState state = new WorkTimerState(context);
+        WorkTimerState state = WorkTimerState.get(context);
         // GEOFENCE_NOT_AVAILABLE: Android removed the geofence (e.g. location turned off).
         if (event.hasError()) { state.onGeofenceUnavailable(); return; }
         if (event.getGeofenceTransition() == Geofence.GEOFENCE_TRANSITION_ENTER) state.onEnter();
