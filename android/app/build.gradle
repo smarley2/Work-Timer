@@ -7,8 +7,8 @@ android {
         applicationId "com.smarley.worktimer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "2.1"
+        versionCode 3
+        versionName "2.1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +16,28 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // CI signs every build with one fixed key (GitHub secrets), so new APKs install as updates.
+    // Local builds without WORKTIMER_KEYSTORE keep Android Studio's own debug key.
+    def sharedKeystore = System.getenv("WORKTIMER_KEYSTORE")
+    signingConfigs {
+        if (sharedKeystore) {
+            shared {
+                storeFile file(sharedKeystore)
+                storeType "pkcs12"
+                storePassword System.getenv("WORKTIMER_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("WORKTIMER_KEY_ALIAS")
+                keyPassword System.getenv("WORKTIMER_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (sharedKeystore) signingConfig signingConfigs.shared
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (sharedKeystore) signingConfig signingConfigs.shared
         }
     }
 }
