@@ -9,7 +9,7 @@ public class TimerActionReceiver extends BroadcastReceiver {
     static final String ACTION_BREAK = "com.smarley.worktimer.BREAK";
 
     @Override public void onReceive(Context context, Intent intent) {
-        WorkTimerState state = new WorkTimerState(context);
+        WorkTimerState state = WorkTimerState.get(context);
         if (ACTION_STOP.equals(intent.getAction())) state.stop(true);
         else if (ACTION_BREAK.equals(intent.getAction())) state.fireBreak();
     }

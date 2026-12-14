@@ -9,12 +9,14 @@ var WorkLogic = (() => {
   const signedHm = ms => (Math.round(ms / MIN) > 0 ? '+' : '') + hm(ms);
   const clockOf = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const inBalance = (h, day) => !h.balanceStart || day >= h.balanceStart;
+  // After "set balance", only adjustments created later count (id = creation time).
+  const adjustmentCounts = (h, a) => !h.balanceSetAt || a.id > h.balanceSetAt;
 
   // Overtime balance of closed days (before today), in ms. Only days with recorded work count;
   // a day off is entered as a negative adjustment.
   function balance(h, today) {
     let total = (h.balanceBase || 0) * MIN;
-    for (const a of h.adjustments || []) if (inBalance(h, a.day)) total += a.minutes * MIN;
+    for (const a of h.adjustments || []) if (adjustmentCounts(h, a)) total += a.minutes * MIN;
     for (const [day, d] of Object.entries(h.days || {})) {
       if (day < today && inBalance(h, day) && d.sessions.length) total += worked(d.sessions) - d.goal * MIN;
     }
@@ -37,7 +39,11 @@ var WorkLogic = (() => {
     return sorted.map((s, i) => ({ ...s, breakBefore: i ? Math.max(0, s.start - sorted[i - 1].end) : 0 }));
   }
 
-  // Converts editor rows {start:'08:00', end:'12:00', source} into validated sessions of one day.
+  // Must match WorkTimerState.checksum: detects a day that changed while the editor was open.
+  const checksum = sessions => sessions.reduce((t, s) => t + s.start * 3 + s.end, sessions.length);
+
+  // Converts editor rows {start:'08:00', end:'12:00', source, origStart, origEnd} into validated sessions of one day.
+  // An unchanged time keeps its original timestamp, so seconds and DST-ambiguous times survive a save.
   // `limit` is the latest allowed end (now, or the start of the active session).
   function parseSessions(day, rows, limit) {
     const base = parseDay(day);
@@ -45,7 +51,8 @@ var WorkLogic = (() => {
     const at = t => { const [h, m] = t.split(':').map(Number); const d = new Date(base); d.setHours(h, m, 0, 0); return d.getTime(); };
     const out = rows.map(r => {
       if (!r.start || !r.end) throw new Error('Fill in start and end times.');
-      const start = at(r.start), end = r.end === '00:00' ? next.getTime() : at(r.end);
+      const start = r.origStart != null && r.start === clockOf(r.origStart) ? r.origStart : at(r.start);
+      const end = r.origEnd != null && r.end === clockOf(r.origEnd) ? r.origEnd : r.end === '00:00' ? next.getTime() : at(r.end);
       if (!(end > start)) throw new Error(`End must be after start (${r.start}–${r.end}).`);
       return { start, end, source: r.source || 'edit' };
     }).sort((a, b) => a.start - b.start);
@@ -66,6 +73,6 @@ var WorkLogic = (() => {
     return rows.map(r => r.map(q).join(',')).join('\n') + '\n';
   }
 
-  return { dayKey, parseDay, worked, hm, signedHm, clockOf, balance, periodWorked, weekStart, monthStart, withBreaks, parseSessions, csv };
+  return { checksum, dayKey, parseDay, worked, hm, signedHm, clockOf, balance, periodWorked, weekStart, monthStart, withBreaks, parseSessions, csv };
 })();
 if (typeof module !== 'undefined') module.exports = WorkLogic;

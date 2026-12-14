@@ -22,7 +22,8 @@ An Android app that records work hours through manual check-in/check-out or an o
 - Any day can be edited: add, change or delete sessions. Today's active session keeps running and is not editable.
 - The overtime balance counts closed days (before today) that have recorded work: worked time minus that day's goal. Days without work do not count, so a day off is entered as a discount.
 - **Add / discount** records a manual adjustment: add overtime, discount time off, or discount a full day off (that weekday's goal).
-- **Set balance** sets the balance before today, for example to carry over an existing balance. Earlier days and adjustments stop counting.
+- **Set balance** sets the balance before today, for example to carry over an existing balance. Earlier days and adjustments made before it stop counting.
+- After updating from an older version, every weekday starts with the old single goal. Set weekend goals to 0 in Settings if weekends are days off.
 - **Export CSV** shares all sessions and adjustments as a CSV file.
 - **Reset today** waits five seconds with an undo option before deleting today's sessions.
 - Geofences and alarms are restored after a reboot or app update.

@@ -29,13 +29,22 @@ final class WorkTimerState {
     private final Context context;
     private final SharedPreferences prefs;
 
-    WorkTimerState(Context context) {
+    private static WorkTimerState instance;
+
+    // One shared instance so the synchronized methods really serialize plugin, receiver and tile calls.
+    static synchronized WorkTimerState get(Context context) {
+        if (instance == null) instance = new WorkTimerState(context);
+        return instance;
+    }
+
+    private WorkTimerState(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     static void initialize(Context context) {
-        WorkTimerState state = new WorkTimerState(context);
+        WorkTimerState state = WorkTimerState.get(context);
+        state.snapshotMissingDayGoals();
         state.createChannels();
         state.rollover();
         state.scheduleMidnight();
@@ -71,6 +80,17 @@ final class WorkTimerState {
         return out;
     }
 
+    /** Days logged before weekday goals existed get the goal that applied then, so later goal changes do not rewrite them. */
+    synchronized void snapshotMissingDayGoals() {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith("sessions_")) continue;
+            String day = key.substring("sessions_".length());
+            if (!prefs.contains("daygoal_" + day)) edit.putInt("daygoal_" + day, goalFor(day));
+        }
+        edit.apply();
+    }
+
     /** All recorded days with their goal, plus the overtime balance settings. */
     synchronized JSONObject history() throws Exception {
         rollover();
@@ -85,6 +105,7 @@ final class WorkTimerState {
         out.put("adjustments", jsonArray(prefs.getString("adjustments", "[]")));
         out.put("balanceBase", prefs.getInt("balance_base", 0));
         out.put("balanceStart", prefs.getString("balance_start", ""));
+        out.put("balanceSetAt", prefs.getLong("balance_set_at", 0));
         out.put("week", weekJson());
         return out;
     }
@@ -99,7 +120,11 @@ final class WorkTimerState {
         if (breakMinutes < 0 || breakMinutes > 720) throw new IllegalArgumentException("The break reminder must be between 0 and 12 hours.");
         if (geoEnabled && (lat < -90 || lat > 90 || lon < -180 || lon > 180 || (lat == 0 && lon == 0))) throw new IllegalArgumentException("Enter a valid workplace location.");
         // Today's goal follows the new settings; past days keep the goal they were recorded with.
-        prefs.edit().putString("goal_week", w.toString()).putInt("break_minutes", breakMinutes).remove("daygoal_" + today())
+        SharedPreferences.Editor goals = prefs.edit();
+        if (prefs.contains("sessions_" + today())) goals.putInt("daygoal_" + today(), week[Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1]);
+        else goals.remove("daygoal_" + today());
+        goals.apply();
+        prefs.edit().putString("goal_week", w.toString()).putInt("break_minutes", breakMinutes)
             .putBoolean("geo_enabled", geoEnabled)
             .putLong("latitude", Double.doubleToRawLongBits(lat)).putLong("longitude", Double.doubleToRawLongBits(lon))
             .putFloat("radius", Math.max(100, Math.min(radius, 1000))).remove("goal_notified_day").apply();
@@ -163,9 +188,10 @@ final class WorkTimerState {
     }
 
     /** Replaces the completed sessions of one day. The active session, if any, is kept. */
-    synchronized void saveDay(String day, JSONArray input) throws Exception {
+    synchronized void saveDay(String day, JSONArray input, long expectedChecksum) throws Exception {
         rollover();
         if (day == null || !day.matches("\\d{4}-\\d{2}-\\d{2}")) throw new IllegalArgumentException("Invalid day.");
+        if (checksum(sessions(day)) != expectedChecksum) throw new IllegalStateException("This day changed while you were editing. Close the editor and open it again.");
         List<JSONObject> list = new ArrayList<>();
         for (int i = 0; i < input.length(); i++) {
             JSONObject s = input.getJSONObject(i);
@@ -194,7 +220,7 @@ final class WorkTimerState {
         if (day == null || !day.matches("\\d{4}-\\d{2}-\\d{2}")) throw new IllegalArgumentException("Invalid day.");
         if (minutes == 0 || Math.abs(minutes) > 100000) throw new IllegalArgumentException("Enter a non-zero amount.");
         JSONArray a = jsonArray(prefs.getString("adjustments", "[]"));
-        a.put(new JSONObject().put("id", System.currentTimeMillis()).put("day", day).put("minutes", minutes).put("note", note == null ? "" : note));
+        a.put(new JSONObject().put("id", Math.max(System.currentTimeMillis(), prefs.getLong("balance_set_at", 0) + 1)).put("day", day).put("minutes", minutes).put("note", note == null ? "" : note));
         prefs.edit().putString("adjustments", a.toString()).apply();
     }
 
@@ -210,7 +236,8 @@ final class WorkTimerState {
     /** Sets the balance before today; earlier days and adjustments no longer count. */
     synchronized void setBalance(int minutes) {
         if (Math.abs(minutes) > 100000) throw new IllegalArgumentException("Balance is out of range.");
-        prefs.edit().putInt("balance_base", minutes).putString("balance_start", today()).apply();
+        // Adjustments count only if added after this moment (their id is the creation time).
+        prefs.edit().putInt("balance_base", minutes).putString("balance_start", today()).putLong("balance_set_at", System.currentTimeMillis()).apply();
     }
 
     synchronized void rollover() {
@@ -246,6 +273,7 @@ final class WorkTimerState {
         if (minutes <= 0 || !prefs.contains("active_start")) return;
         // shortcut: measured from active_start, which restarts at midnight; good enough for daytime work.
         if (System.currentTimeMillis() - prefs.getLong("active_start", 0) < minutes * 60000L - 60000L) { scheduleBreak(); return; }
+        prefs.edit().putLong("break_notified_start", prefs.getLong("active_start", 0)).apply();
         alert(BREAK_ID, "Time for a break", "You have worked " + formatMinutes(minutes) + " without a pause.");
     }
 
@@ -266,6 +294,7 @@ final class WorkTimerState {
         if (minutes <= 0 || !prefs.contains("active_start")) return;
         long at = prefs.getLong("active_start", 0) + minutes * 60000L;
         if (at > System.currentTimeMillis()) scheduleAlarm(at, breakIntent());
+        else if (prefs.getLong("break_notified_start", -1) != prefs.getLong("active_start", 0)) fireBreak();
     }
 
     void scheduleMidnight() {
@@ -315,10 +344,16 @@ final class WorkTimerState {
         JSONArray a = jsonArray(prefs.getString("goal_week", ""));
         if (a.length() == 7) { for (int i = 0; i < 7; i++) w[i] = a.optInt(i); return w; }
         int legacy = prefs.getInt("goal_minutes", 480);
-        for (int i = 0; i < 7; i++) w[i] = (i == 0 || i == 6) ? 0 : legacy;
+        for (int i = 0; i < 7; i++) w[i] = legacy;
         return w;
     }
 
+    /** Must match WorkLogic.checksum in web/logic.js. */
+    static long checksum(JSONArray a) {
+        long sum = a.length();
+        for (int i = 0; i < a.length(); i++) { JSONObject s = a.optJSONObject(i); if (s != null) sum += s.optLong("start") * 3 + s.optLong("end"); }
+        return sum;
+    }
     private JSONArray weekJson() { JSONArray a = new JSONArray(); for (int m : week()) a.put(m); return a; }
     private static JSONArray jsonArray(String s) { try { return new JSONArray(s); } catch (Exception e) { return new JSONArray(); } }
     private static String formatMinutes(int m) { return m / 60 + ":" + String.format(Locale.US, "%02d", m % 60) + " h"; }

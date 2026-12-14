@@ -9,7 +9,7 @@ public class TimerTileService extends TileService {
     @Override public void onStartListening() { refresh(); }
 
     @Override public void onClick() {
-        WorkTimerState state = new WorkTimerState(this);
+        WorkTimerState state = WorkTimerState.get(this);
         if (state.isActive()) state.stop(true); else state.start("manual");
         refresh();
     }
@@ -17,7 +17,7 @@ public class TimerTileService extends TileService {
     private void refresh() {
         Tile tile = getQsTile();
         if (tile == null) return;
-        boolean active = new WorkTimerState(this).isActive();
+        boolean active = WorkTimerState.get(this).isActive();
         tile.setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.setLabel(active ? "Working" : "Work Timer");
         if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(active ? "Tap to check out" : "Tap to check in");

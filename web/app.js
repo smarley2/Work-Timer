@@ -156,15 +156,17 @@ function openSheet(html, onSave) {
 }
 function closeSheet() { $('sheet').hidden = true; $('sheetBody').innerHTML = ''; }
 
-const editRow = (s={}) => `<div class="edit-row" data-source="${esc(s.source||'edit')}"><input type="time" class="t-start" value="${s.start!=null?L.clockOf(s.start):''}" aria-label="Start"><span>–</span><input type="time" class="t-end" value="${s.end!=null?L.clockOf(s.end):''}" aria-label="End"><button class="x" data-remove aria-label="Remove session">✕</button></div>`;
+const editRow = (s={}) => `<div class="edit-row" data-source="${esc(s.source||'edit')}" data-start="${s.start??''}" data-end="${s.end??''}"><input type="time" class="t-start" value="${s.start!=null?L.clockOf(s.start):''}" aria-label="Start"><span>–</span><input type="time" class="t-end" value="${s.end!=null?L.clockOf(s.end):''}" aria-label="End"><button class="x" data-remove aria-label="Remove session">✕</button></div>`;
 
-function openEditor(day) {
+async function openEditor(day) {
+  await refreshAll(); // edit the stored day, not a stale copy
   const sessions = day === state.day ? state.sessions : (hist?.days[day]?.sessions || []);
   const activeNote = day === state.day && state.activeStart != null ? `<p class="hint">The active session (since ${clock(state.activeStart)}) keeps running; check out to edit it.</p>` : '';
   openSheet(`<label>EDIT ${prettyDay(day)}</label>${activeNote}<div id="editRows">${sessions.map(editRow).join('')}</div><button id="addRow" class="secondary">+ ADD SESSION</button>`, async () => {
-    const rows = [...$('editRows').querySelectorAll('.edit-row')].map(r => ({start:r.querySelector('.t-start').value, end:r.querySelector('.t-end').value, source:r.dataset.source}));
+    const orig = v => v === '' ? null : Number(v);
+    const rows = [...$('editRows').querySelectorAll('.edit-row')].map(r => ({start:r.querySelector('.t-start').value, end:r.querySelector('.t-end').value, source:r.dataset.source, origStart:orig(r.dataset.start), origEnd:orig(r.dataset.end)}));
     const limit = day === state.day && state.activeStart != null ? state.activeStart : Date.now();
-    await call('saveDay', {day, sessions: L.parseSessions(day, rows, limit)});
+    await call('saveDay', {day, sessions: L.parseSessions(day, rows, limit), checksum: L.checksum(sessions)});
   });
   $('addRow').onclick = () => $('editRows').insertAdjacentHTML('beforeend', editRow());
   $('editRows').onclick = e => { if (e.target.closest('[data-remove]')) e.target.closest('.edit-row').remove(); };
