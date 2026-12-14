@@ -15,6 +15,7 @@ An Android app that records work hours through manual check-in/check-out or an o
 - An optional break reminder fires after a set time without a pause.
 - While the timer runs, an ongoing notification shows today's total and a **Check out** action.
 - A Quick Settings tile checks in or out with one tap.
+- A home-screen widget shows today's total (counting live), the status, the overtime balance and a check-in/out button.
 
 ## History and overtime balance
 

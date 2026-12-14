@@ -4,12 +4,15 @@ import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
 import android.service.quicksettings.TileService;
+import android.widget.RemoteViews;
 import androidx.core.app.NotificationCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -133,6 +136,7 @@ final class WorkTimerState {
         GeofenceController.sync(context);
         scheduleGoal();
         scheduleBreak();
+        updateWidgets();
     }
 
     synchronized boolean isActive() {
@@ -213,7 +217,7 @@ final class WorkTimerState {
             if (!prefs.contains("daygoal_" + day)) edit.putInt("daygoal_" + day, weekGoal(list.get(0).getLong("start")));
         }
         edit.apply();
-        if (day.equals(today())) { scheduleGoal(); updateOngoing(); }
+        if (day.equals(today())) { scheduleGoal(); updateOngoing(); } else updateWidgets();
     }
 
     synchronized void addAdjustment(String day, int minutes, String note) throws Exception {
@@ -222,6 +226,7 @@ final class WorkTimerState {
         JSONArray a = jsonArray(prefs.getString("adjustments", "[]"));
         a.put(new JSONObject().put("id", Math.max(System.currentTimeMillis(), prefs.getLong("balance_set_at", 0) + 1)).put("day", day).put("minutes", minutes).put("note", note == null ? "" : note));
         prefs.edit().putString("adjustments", a.toString()).apply();
+        updateWidgets();
     }
 
     synchronized void deleteAdjustment(long id) {
@@ -231,6 +236,7 @@ final class WorkTimerState {
             if (o != null && o.optLong("id") != id) kept.put(o);
         }
         prefs.edit().putString("adjustments", kept.toString()).apply();
+        updateWidgets();
     }
 
     /** Sets the balance before today; earlier days and adjustments no longer count. */
@@ -238,6 +244,7 @@ final class WorkTimerState {
         if (Math.abs(minutes) > 100000) throw new IllegalArgumentException("Balance is out of range.");
         // Adjustments count only if added after this moment (their id is the creation time).
         prefs.edit().putInt("balance_base", minutes).putString("balance_start", today()).putLong("balance_set_at", System.currentTimeMillis()).apply();
+        updateWidgets();
     }
 
     synchronized void rollover() {
@@ -305,6 +312,7 @@ final class WorkTimerState {
     /** Ongoing notification with today's running total and a check-out action. */
     void updateOngoing() {
         try { TileService.requestListeningState(context, new ComponentName(context, TimerTileService.class)); } catch (Exception ignored) {}
+        updateWidgets();
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         if (!prefs.contains("active_start")) { nm.cancel(ONGOING_ID); return; }
         createChannels();
@@ -317,6 +325,58 @@ final class WorkTimerState {
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(openApp())
             .addAction(0, "Check out", actionIntent(TimerActionReceiver.ACTION_STOP, 12));
         nm.notify(ONGOING_ID, n.build());
+    }
+
+    /** Pushes the current state to every placed widget. Must not call rollover(): rollover() calls back here. */
+    synchronized void updateWidgets() {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return;
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, TimerWidgetProvider.class));
+        if (ids == null || ids.length == 0) return;
+        boolean active = prefs.contains("active_start");
+        long now = System.currentTimeMillis();
+        long total = completed(sessions(today())) + (active ? Math.max(0, now - prefs.getLong("active_start", 0)) : 0);
+        long balance = balanceMs();
+        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_timer);
+        // Chronometer counts from an elapsedRealtime base; today's total is its starting value.
+        v.setChronometer(R.id.widget_total, SystemClock.elapsedRealtime() - total, null, active);
+        v.setTextViewText(R.id.widget_status, active ? "WORKING" : "IDLE");
+        v.setTextColor(R.id.widget_status, active ? 0xFF3DDC84 : 0xFF717784);
+        v.setTextViewText(R.id.widget_balance, "BAL " + signedHm(balance));
+        long minutes = Math.round(balance / 60000.0);
+        v.setTextColor(R.id.widget_balance, minutes > 0 ? 0xFF3DDC84 : minutes < 0 ? 0xFFFF4F4F : 0xFFD4D6DC);
+        v.setTextViewText(R.id.widget_button, active ? "■ OUT" : "▶ IN");
+        v.setTextColor(R.id.widget_button, active ? 0xFFFF4F4F : 0xFF3DDC84);
+        v.setInt(R.id.widget_button, "setBackgroundResource", active ? R.drawable.widget_button_stop : R.drawable.widget_button_start);
+        v.setOnClickPendingIntent(R.id.widget_button, actionIntent(TimerActionReceiver.ACTION_TOGGLE, 14));
+        v.setOnClickPendingIntent(R.id.widget_root, openApp());
+        manager.updateAppWidget(ids, v);
+    }
+
+    /** Overtime balance of closed days. Must match WorkLogic.balance in web/logic.js. */
+    synchronized long balanceMs() {
+        long setAt = prefs.getLong("balance_set_at", 0);
+        String start = prefs.getString("balance_start", ""), today = today();
+        long total = prefs.getInt("balance_base", 0) * 60000L;
+        JSONArray a = jsonArray(prefs.getString("adjustments", "[]"));
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && (setAt == 0 || o.optLong("id") > setAt)) total += o.optInt("minutes") * 60000L;
+        }
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith("sessions_")) continue;
+            String day = key.substring("sessions_".length());
+            if (day.compareTo(today) >= 0 || (!start.isEmpty() && day.compareTo(start) < 0)) continue;
+            JSONArray s = sessions(day);
+            if (s.length() > 0) total += completed(s) - goalFor(day) * 60000L;
+        }
+        return total;
+    }
+
+    private static String signedHm(long ms) {
+        long m = Math.round(Math.abs(ms) / 60000.0);
+        String sign = m == 0 ? "" : ms > 0 ? "+" : "-";
+        return sign + (m / 60) + ":" + String.format(Locale.US, "%02d", m % 60);
     }
 
     private void alert(int id, String title, String text) {
