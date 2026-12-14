@@ -98,8 +98,14 @@ final class WorkTimerState {
     }
 
     synchronized void onExit() {
+        // The initial EXIT sent on every re-registration must not stop a manual session started outside the workplace.
+        boolean wasInside = prefs.getBoolean("inside", false);
         prefs.edit().putBoolean("inside", false).putBoolean("manual_suppressed", false).putBoolean("geofence_state_known", true).apply();
-        if (prefs.getBoolean("geo_enabled", false)) stop(false);
+        if (prefs.getBoolean("geo_enabled", false) && wasInside) stop(false);
+    }
+
+    synchronized void onGeofenceUnavailable() {
+        prefs.edit().putBoolean("geofence_registered", false).putBoolean("geofence_state_known", false).apply();
     }
 
     synchronized void resetToday() {
