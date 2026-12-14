@@ -10,8 +10,21 @@ An Android app that records work hours through manual check-in/check-out or an o
 - A manual check-out while inside the workplace overrides the geofence. Automatic tracking resumes only after the user exits and enters again.
 - Automatic location is optional and disabled by default.
 - Sessions that cross midnight are split. The new day starts at zero and continues counting if the session remained active.
-- The daily goal is configurable from 15 minutes to 24 hours.
-- Android sends one sound and vibration alert when the daily goal is reached.
+- The daily goal is set per weekday (0 = day off).
+- Android sends one sound and vibration alert when the daily goal is reached. With **Alarms & reminders** allowed, the alert is exact; otherwise Android may delay it.
+- An optional break reminder fires after a set time without a pause.
+- While the timer runs, an ongoing notification shows today's total and a **Check out** action.
+- A Quick Settings tile checks in or out with one tap.
+
+## History and overtime balance
+
+- The **History** tab lists every logged day with its total and its difference to that day's goal, grouped by month, plus week and month totals.
+- Any day can be edited: add, change or delete sessions. Today's active session keeps running and is not editable.
+- The overtime balance counts closed days (before today) that have recorded work: worked time minus that day's goal. Days without work do not count, so a day off is entered as a discount.
+- **Add / discount** records a manual adjustment: add overtime, discount time off, or discount a full day off (that weekday's goal).
+- **Set balance** sets the balance before today, for example to carry over an existing balance. Earlier days and adjustments stop counting.
+- **Export CSV** shares all sessions and adjustments as a CSV file.
+- **Reset today** waits five seconds with an undo option before deleting today's sessions.
 - Geofences and alarms are restored after a reboot or app update.
 
 ## Technology

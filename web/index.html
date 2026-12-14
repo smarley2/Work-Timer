@@ -11,38 +11,82 @@
   <main class="container">
     <header><h1>WORK<span>LOG</span></h1><div id="date"></div></header>
 
-    <section class="card clock">
-      <div class="status"><i id="statusDot"></i><span id="statusText">IDLE</span></div>
-      <label>CURRENT SESSION</label>
-      <div id="elapsed" class="elapsed">00:00:00</div>
-      <p id="since">— timer stopped —</p>
-      <div id="geofenceStatus" class="geofence-status off" aria-live="polite"><i></i><span id="geofenceStatusText">AUTOMATIC LOCATION OFF</span></div>
-      <div class="actions">
-        <button id="checkIn" class="start">▶ CHECK IN</button>
-        <button id="checkOut" class="stop" disabled>■ CHECK OUT</button>
-      </div>
-    </section>
+    <div id="viewToday">
+      <section class="card clock">
+        <div class="status"><i id="statusDot"></i><span id="statusText">IDLE</span></div>
+        <label>TODAY</label>
+        <div id="total" class="hero">0:00:00</div>
+        <div class="balance-line">
+          <span>BALANCE <b id="balance" class="num">+0:00</b></span>
+          <span id="balanceToday" class="muted"></span>
+        </div>
+        <div class="session-line"><span>SESSION <b id="elapsed" class="num">00:00:00</b></span><span id="since">— timer stopped —</span></div>
+        <div id="geofenceStatus" class="geofence-status off" aria-live="polite"><i></i><span id="geofenceStatusText">AUTOMATIC LOCATION OFF</span></div>
+        <div class="actions">
+          <button id="checkIn" class="start">▶ CHECK IN</button>
+          <button id="checkOut" class="stop" disabled>■ CHECK OUT</button>
+        </div>
+      </section>
 
-    <section class="card progress">
-      <div class="row"><label id="goalLabel">DAILY GOAL</label><strong id="percent">0%</strong></div>
-      <div class="track"><div id="bar"></div></div>
-      <div class="metrics">
-        <div><strong id="total">00:00:00</strong><small>WORKED</small></div>
-        <div><strong id="remaining">08:00:00</strong><small>REMAINING</small></div>
-        <div><strong id="eta">—:—</strong><small>ETA</small></div>
-      </div>
-    </section>
+      <section class="card progress">
+        <div class="row"><label id="goalLabel">DAILY GOAL</label><strong id="percent">0%</strong></div>
+        <div class="track"><div id="bar"></div></div>
+        <div class="metrics">
+          <div><strong id="goalValue">8:00</strong><small>GOAL</small></div>
+          <div><strong id="remaining">08:00:00</strong><small>REMAINING</small></div>
+          <div><strong id="eta">—:—</strong><small>ETA</small></div>
+        </div>
+      </section>
 
-    <section class="card">
-      <div class="row"><label>TODAY'S SESSIONS</label><span id="sessionCount">0</span></div>
-      <div id="sessions" class="sessions"><p class="empty">NO SESSIONS</p></div>
-    </section>
+      <section class="card">
+        <div class="row"><label>TODAY'S SESSIONS · <span id="sessionCount">0</span></label><button id="editToday" class="link">EDIT</button></div>
+        <div id="sessions" class="sessions"><p class="empty">NO SESSIONS</p></div>
+      </section>
+    </div>
 
-    <section class="card settings">
-      <div class="row"><label>SETTINGS</label><button id="toggleSettings" class="link">OPEN</button></div>
-      <div id="settingsBody" hidden>
-        <label for="goalHours">Daily goal (hours)</label>
-        <input id="goalHours" type="number" min="0.25" max="24" step="0.25" value="8">
+    <div id="viewHistory" hidden>
+      <section class="card clock">
+        <label>OVERTIME BALANCE</label>
+        <div id="histBalance" class="hero num">+0:00</div>
+        <p id="histBalanceNote">Closed days only. Today is added after midnight.</p>
+        <div class="actions">
+          <button id="addAdjust" class="secondary">± ADD / DISCOUNT</button>
+          <button id="setBalance" class="secondary">SET BALANCE</button>
+        </div>
+        <div id="adjustList" class="sessions"></div>
+      </section>
+
+      <section class="card">
+        <div class="metrics">
+          <div><strong id="weekTotal">0:00</strong><small>THIS WEEK</small></div>
+          <div><strong id="monthTotal">0:00</strong><small>THIS MONTH</small></div>
+          <div><strong id="dayCount">0</strong><small>DAYS LOGGED</small></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="row"><label>DAYS</label><button id="exportCsv" class="link">EXPORT CSV</button></div>
+        <div class="add-day"><input id="addDayDate" type="date" aria-label="Day to add or edit"><button id="addDay" class="secondary">EDIT DAY</button></div>
+        <div id="dayList" class="sessions"><p class="empty">NO HISTORY YET</p></div>
+      </section>
+    </div>
+
+    <div id="viewSettings" class="settings" hidden>
+      <section class="card">
+        <label>DAILY GOAL PER WEEKDAY (HOURS)</label>
+        <div class="week-grid" id="weekGrid">
+          <span>MON<input id="goalW1" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+          <span>TUE<input id="goalW2" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+          <span>WED<input id="goalW3" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+          <span>THU<input id="goalW4" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+          <span>FRI<input id="goalW5" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+          <span>SAT<input id="goalW6" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+          <span>SUN<input id="goalW0" type="number" min="0" max="24" step="0.25" inputmode="decimal"></span>
+        </div>
+        <p class="hint">0 = day off. A day off with no work does not change the balance.</p>
+
+        <label for="breakHours">Break reminder after (hours, 0 = off)</label>
+        <input id="breakHours" type="number" min="0" max="12" step="0.25" inputmode="decimal">
 
         <div class="switch-row">
           <div><b>Automatic location</b><small>Check in on entry and pause on exit</small></div>
@@ -58,12 +102,26 @@
         <button id="saveSettings" class="primary">SAVE SETTINGS</button>
         <button id="permissions" class="secondary">CONFIGURE PERMISSIONS</button>
         <p id="permissionState" class="hint"></p>
-      </div>
-    </section>
+        <p class="hint">Tip: add the “Work Timer” tile to Quick Settings to check in or out with one tap.</p>
+      </section>
 
-    <button id="resetDay" class="reset">RESET DAY</button>
+      <section class="card">
+        <label>DANGER ZONE</label>
+        <button id="resetDay" class="danger">RESET TODAY</button>
+      </section>
+    </div>
   </main>
+
+  <nav class="tabs">
+    <button id="tabToday" class="on">TODAY</button>
+    <button id="tabHistory">HISTORY</button>
+    <button id="tabSettings">SETTINGS</button>
+  </nav>
+
+  <div id="sheet" class="sheet" hidden><div id="sheetBody" class="sheet-body card" role="dialog" aria-modal="true"></div></div>
+  <div id="undo" class="undo" hidden><span id="undoText"></span><button id="undoBtn" class="link">UNDO</button></div>
   <div id="toast" class="toast"></div>
+  <script src="logic.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
