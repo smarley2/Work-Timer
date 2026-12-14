@@ -80,6 +80,10 @@ cd android
 
 The APK is created in `android/app/build/outputs/apk/debug/`.
 
+## Signing
+
+GitHub Actions signs every APK with one fixed key stored in the repository secrets `WORKTIMER_KEYSTORE_BASE64`, `WORKTIMER_KEYSTORE_PASSWORD` and `WORKTIMER_KEY_ALIAS`. Android installs a new APK as an update only when it is signed with the same key as the installed app. Keep a backup of the keystore: if it is lost, the next update requires uninstalling the app, which deletes its data. APKs built locally in Android Studio use your own debug key and cannot update the CI build.
+
 ## Google Play release
 
 Before publishing, replace the default icon and splash screen, configure release signing, build a signed Android App Bundle, add an in-app background-location disclosure and privacy-policy link, and complete Google Play's background-location declaration.

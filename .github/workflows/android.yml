@@ -40,8 +40,25 @@ jobs:
       - name: Sync Capacitor
         run: npm run android:sync
 
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WORKTIMER_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/worktimer.p12"
+            echo "WORKTIMER_KEYSTORE=$RUNNER_TEMP/worktimer.p12" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::WORKTIMER_KEYSTORE_BASE64 secret is missing; main builds must use the shared signing key."
+            exit 1
+          else
+            echo "::warning::No signing key available; this APK uses a throwaway debug key and will not update an installed app."
+          fi
+
       - name: Run unit tests and build debug APK
         working-directory: android
+        env:
+          WORKTIMER_KEYSTORE_PASSWORD: ${{ secrets.WORKTIMER_KEYSTORE_PASSWORD }}
+          WORKTIMER_KEY_ALIAS: ${{ secrets.WORKTIMER_KEY_ALIAS }}
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
       - name: Upload debug APK
